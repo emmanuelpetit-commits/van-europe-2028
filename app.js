@@ -246,11 +246,16 @@
   const ul = h(`<div class="options"></div>`);
   q.options.forEach(o => {
    const b = h(`<button class="opt multi ${cur.includes(o) ? "on" : ""}"><span class="coche"></span>${esc(o)}</button>`);
-   b.addEventListener("click", () => { if (cur.includes(o)) cur = cur.filter(x => x !== o); else cur.push(o); b.classList.toggle("on"); noter(qid, cur); vibre(); maj(); });
+   b.addEventListener("click", () => {
+    if (cur.includes(o)) cur = cur.filter(x => x !== o);
+    else { cur.push(o); if (cur.length > 2) cur.shift(); } /* deux réponses maximum : la plus ancienne saute */
+    ul.querySelectorAll(".opt").forEach((x, i) => x.classList.toggle("on", cur.includes(q.options[i])));
+    noter(qid, cur); vibre(); maj();
+   });
    ul.appendChild(b);
   });
   zone.appendChild(ul);
-  zone.appendChild(h(`<p class="mute">Une ou plusieurs réponses, comme tu veux.</p>`));
+  zone.appendChild(h(`<p class="mute">Une ou deux réponses, pas plus.</p>`));
  };
  WIDGETS.multi = function (q, qid, zone, maj) {
   let cur = Array.isArray(etat.reponses[qid]) ? etat.reponses[qid].slice() : [];
