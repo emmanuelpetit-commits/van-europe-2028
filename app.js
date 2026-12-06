@@ -83,7 +83,7 @@
   const q = D.questions[qid]; const r = etat.reponses[qid];
   if (q.type === "info") return !!r;
   if (r == null) return false;
-  if (q.type === "multi") return Array.isArray(r) && r.length > 0;
+  if (q.type === "multi" || q.type === "choix") return Array.isArray(r) ? r.length > 0 : (typeof r === "string" && r.length > 0);
   if (q.type === "swipe") return r && Object.keys(r).length >= q.cartes.length;
   if (q.type === "jauge") return r && typeof r.valeur === "number";
   if (typeof r === "string") return r.trim().length > 0;
@@ -239,15 +239,18 @@
  WIDGETS.info = function (q, qid, zone) {
   zone.appendChild(h(`<div class="info">${q.photo ? `<img src="${photo(q.photo)}" alt="">` : ""}${q.corps.map(p => `<p>${esc(p)}</p>`).join("")}</div>`));
  };
+ /* "choix" accepte aussi plusieurs réponses (demande de Manu) : stockage en tableau, anciennes réponses texte converties */
+ function liste(v) { return Array.isArray(v) ? v : (v == null || v === "" ? [] : [v]); }
  WIDGETS.choix = function (q, qid, zone, maj) {
-  const cur = etat.reponses[qid];
+  let cur = liste(etat.reponses[qid]).slice();
   const ul = h(`<div class="options"></div>`);
   q.options.forEach(o => {
-   const b = h(`<button class="opt ${cur === o ? "on" : ""}">${esc(o)}</button>`);
-   b.addEventListener("click", () => { ul.querySelectorAll(".opt").forEach(x => x.classList.remove("on")); b.classList.add("on"); noter(qid, o); vibre(); maj(); });
+   const b = h(`<button class="opt multi ${cur.includes(o) ? "on" : ""}"><span class="coche"></span>${esc(o)}</button>`);
+   b.addEventListener("click", () => { if (cur.includes(o)) cur = cur.filter(x => x !== o); else cur.push(o); b.classList.toggle("on"); noter(qid, cur); vibre(); maj(); });
    ul.appendChild(b);
   });
   zone.appendChild(ul);
+  zone.appendChild(h(`<p class="mute">Une ou plusieurs réponses, comme tu veux.</p>`));
  };
  WIDGETS.multi = function (q, qid, zone, maj) {
   let cur = Array.isArray(etat.reponses[qid]) ? etat.reponses[qid].slice() : [];
@@ -422,7 +425,11 @@
   /* retourne { statut: "match" | "diverge" | "lecture", detail } */
   if (a == null || b == null) return { statut: "lecture" };
   const t = q.type;
-  if (t === "choix") return { statut: a === b ? "match" : "diverge" };
+  if (t === "choix") {
+   /* match dès qu'une réponse est commune : chacun a coché une ou deux options */
+   const A = new Set(liste(a)), B = new Set(liste(b)); const inter = [...A].filter(x => B.has(x));
+   return { statut: inter.length ? "match" : "diverge", communs: inter };
+  }
   if (t === "multi") {
    const A = new Set(a), B = new Set(b); const inter = [...A].filter(x => B.has(x)); const union = new Set([...A, ...B]);
    return { statut: union.size && inter.length / union.size >= 0.5 ? "match" : "diverge", communs: inter };
@@ -443,7 +450,7 @@
  }
  function fmt(q, v) {
   if (v == null || v === "") return "<i class='mute'>pas de réponse</i>";
-  if (q.type === "multi") return "<ul class='puces'>" + v.map(x => `<li>${esc(x)}</li>`).join("") + "</ul>";
+  if (q.type === "multi" || q.type === "choix") return "<ul class='puces'>" + liste(v).map(x => `<li>${esc(x)}</li>`).join("") + "</ul>";
   if (q.type === "jauge") return `<b>${v.valeur} / 10</b>${v.texte ? "<br>" + esc(v.texte) : ""}`;
   if (q.type === "swipe") return "<ul class='puces'>" + q.cartes.map(c => v[c.id] ? `<li>${esc(c.nom)} : ${{ oui: "coup de cœur", bof: "pourquoi pas", non: "non", veto: "VETO" }[v[c.id]]}</li>` : "").join("") + "</ul>";
   if (q.type === "nombre") return `<b>${esc(v)} ${esc(q.unite)}</b>`;
